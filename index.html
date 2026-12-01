@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1033">
+<title>ACE Institute</title>
+<style>
+:root{--ink:#1b1033;--bg:#f3eeff;--card:#fff;--yel:#ffdd1f;--pink:#ee1f5a;--grn:#2fe39a;--blu:#7fc8ff;--pur:#b79cff;--mut:#5d5578}
+@media (prefers-color-scheme:dark){:root{--bg:#14092a;--card:#221342;--ink:#f4efff;--mut:#b5a9d6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1,h2,h3{margin:0;font-weight:900;letter-spacing:-.02em}
+h1{font-size:34px;line-height:1.05}h2{font-size:20px}h3{font-size:16px}
+.wrap{max-width:720px;margin:0 auto;padding:14px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-bottom:3px solid var(--ink)}
+.logo{font-weight:900;font-size:18px;display:flex;align-items:center;gap:8px}
+.logo b{background:var(--yel);color:#1b1033;border:2px solid #1b1033;border-radius:8px;padding:0 7px}
+.card{background:var(--card);border:3px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);padding:14px;margin:14px 0}
+.tag{display:inline-block;font-weight:800;font-size:12px;border:2px solid #1b1033;border-radius:99px;padding:1px 9px;color:#1b1033}
+button,.btn{font:800 14px inherit;font-family:inherit;border:3px solid var(--ink);border-radius:10px;background:var(--yel);color:#1b1033;padding:8px 14px;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+button.dark{background:#1b1033;color:#fff;box-shadow:3px 3px 0 var(--pink)}
+button.sm{padding:3px 10px;font-size:12px;box-shadow:2px 2px 0 var(--ink)}
+input,select,textarea{width:100%;font:inherit;color:inherit;background:var(--card);border:3px solid var(--ink);border-radius:10px;padding:9px;margin:4px 0 8px}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px}
+.tabs button{white-space:nowrap;background:var(--card);color:var(--ink);box-shadow:none;border-width:2px;border-radius:99px;padding:5px 13px}
+.tabs button.on{background:var(--yel);color:#1b1033}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;border:2px solid var(--ink);border-radius:10px;padding:7px 10px;margin:6px 0}
+.pa{min-width:44px}.pa.p{background:var(--grn)}.pa.a{background:var(--pink);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.fee{border:3px solid var(--ink);border-radius:14px;padding:12px;box-shadow:4px 4px 0 var(--ink);color:#1b1033}
+.mut{color:var(--mut);font-size:13px}
+.tt{display:grid;grid-template-columns:52px repeat(5,1fr);gap:4px;font-size:12px;text-align:center}
+.tt input{padding:5px 2px;margin:0;text-align:center;font-size:12px;border-width:2px;border-radius:7px}
+.msg{max-width:82%;border:2px solid var(--ink);border-radius:12px;padding:6px 10px;margin:6px 0;background:var(--card)}
+.msg.me{margin-left:auto;background:var(--yel);color:#1b1033}
+.log{display:flex;gap:8px;border-bottom:1px dashed var(--mut);padding:5px 0;font-size:13px}
+.log b{background:var(--ink);color:var(--bg);border-radius:6px;padding:0 6px;font-size:12px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-weight:700;z-index:9}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const DAYS=["Mon","Tue","Wed","Thu","Fri"],SLOTS=["9:00","10:00","11:30","12:30"],TK="ace_tok";
+let tok=null;try{tok=localStorage.getItem(TK)}catch(x){}
+let me=null,tab="",pub="home",toastT,sock;
+let D={users:[],students:[],att:{},attPct:null,marks:[],notes:[],tt:{},logs:[],updates:[],chat:[]};
+const A=document.getElementById("app");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const e=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tm=l=>new Date(l.at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+function toast(m){clearTimeout(toastT);let t=document.querySelector(".toast");if(!t){t=document.createElement("div");t.className="toast";document.body.appendChild(t)}t.textContent=m;toastT=setTimeout(()=>t.remove(),2200)}
+async function api(p,o={}){const h={};if(tok)h.Authorization="Bearer "+tok;let b=o.body;if(b&&!(b instanceof FormData)){h["Content-Type"]="application/json";b=JSON.stringify(b)}
+ const r=await fetch("/api"+p,{method:o.method||"GET",headers:h,body:b});const j=await r.json().catch(()=>({}));
+ if(r.status==401&&tok){out();throw new Error(j.error||"Please log in again")}
+ if(!r.ok)throw new Error(j.error||"Something went wrong");return j}
+const act=async f=>{try{await f()}catch(x){toast(x.message)}};
+const busy=()=>/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"");
+
+async function loadAll(){const g=p=>api(p).catch(()=>null),r=me.role;
+ const [tt,chat]=await Promise.all([g("/timetable"),g("/chat")]);D.tt=tt||{};D.chat=chat||[];
+ if(r=="admin"){D.users=await g("/users")||[];D.logs=await g("/logs")||[]}
+ if(r=="teacher"){D.students=await g("/students")||[];D.att=await g("/attendance?date="+today())||{};D.marks=await g("/marks")||[];D.notes=await g("/notes")||[]}
+ if(r=="student"){const m=await g("/me");D.attPct=m?m.attPct:null;D.marks=m?m.marks:[];D.notes=await g("/notes")||[];D.updates=await g("/updates")||[]}}
+function connect(){if(sock)sock.disconnect();sock=io({auth:{token:tok}});
+ sock.on("update",()=>{if(me)loadAll().then(()=>{if(!busy())R()})});
+ sock.on("chat",m=>{D.chat.push(m);if(tab=="chat")paintChat()})}
+async function enter(u){me=u;tab={admin:"users",teacher:"att",student:"home"}[u.role];await loadAll();connect()}
+async function boot(){if(tok){try{await enter((await api("/whoami")).user)}catch(x){tok=null}}R()}
+async function doLogin(){await act(async()=>{const j=await api("/login",{method:"POST",body:{user:lu.value,pass:lp.value}});tok=j.token;try{localStorage.setItem(TK,tok)}catch(x){}await enter(j.user);R()})}
+function out(){tok=null;try{localStorage.removeItem(TK)}catch(x){}if(sock)sock.disconnect();me=null;pub="home";tab="";R()}
+
+function bar(){return `<div class="bar"><div class="logo"><b>A♠</b>ACE Institute</div><div>${me?`<span class="tag" style="background:${{admin:"#ffdd1f",teacher:"#ee1f5a",student:"#2fe39a"}[me.role]}">${e(me.role)}</span> <button class="sm" onclick="out()">Logout</button>`:pub!="login"?`<button class="sm dark" onclick="pub='login';R()">Login</button>`:`<button class="sm" onclick="pub='home';R()">Back</button>`}</div></div>`}
+function R(){A.innerHTML=bar()+`<div class="wrap">${!me?(pub=="login"?loginV():homeV()):({admin:adminV,teacher:teacherV,student:studentV})[me.role]()}</div>`}
+function tabs(list){return `<div class="tabs">${list.map(([k,l])=>`<button class="${tab==k?"on":""}" onclick="tab='${k}';R()">${l}</button>`).join("")}</div>`}
+
+function homeV(){return `<div style="padding:18px 0"><span class="tag" style="background:var(--grn)">Admissions open</span><h1 style="margin-top:10px">Welcome to <span style="background:var(--yel);color:#1b1033;padding:0 8px;border-radius:8px;border:3px solid #1b1033">Excellence</span></h1><p class="mut">Concept building, regular tests and one-to-one mentorship for classes 3 to 12.</p></div>
+<div class="grid"><div class="fee" style="background:var(--yel)"><h3>Classes 3 to 5</h3><h2>₹800 / month</h2><p>All core subjects + foundation maths.</p></div>
+<div class="fee" style="background:var(--grn)"><h3>Classes 6 to 8</h3><h2>₹1000 / month</h2><p>Maths, Science, English, SST.</p></div>
+<div class="fee" style="background:var(--blu)"><h3>Classes 9 to 10</h3><h2>₹1400 / month</h2><p>Board-focused tests and notes.</p></div>
+<div class="fee" style="background:var(--pur)"><h3>Classes 11 to 12</h3><h2>₹1800 / month</h2><p>Stream-wise batches.</p></div></div>
+<div class="card"><h3>Already enrolled?</h3><p class="mut">Log in to see attendance, marks, notes and timetable.</p><button onclick="pub='login';R()">Login</button></div>`}
+function loginV(){return `<div class="card"><h2>Login</h2><label>Username<input id="lu" autocapitalize="none" autocomplete="username"></label><label>Password<input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key=='Enter')doLogin()"></label><button onclick="doLogin()">Login</button><p class="mut" style="margin-top:12px">Your username and password are given by the institute.</p></div>`}
+
+function adminV(){let b="";
+ if(tab=="users")b=`<div class="card"><h2>Register new user</h2><select id="nr"><option value="student">Student</option><option value="teacher">Teacher</option></select><input id="nn" placeholder="Full name"><input id="nu" placeholder="Username" autocapitalize="none"><input id="np" placeholder="Password (min 4 characters)"><button onclick="addU()">Create account</button></div>
+ <div class="card"><h3>All users</h3>${D.users.map(u=>`<div class="row"><span>${e(u.name)} <span class="mut">@${e(u.user)}</span></span><span class="tag" style="background:var(--blu)">${e(u.role)}</span>${u.role!="admin"?`<button class="sm" onclick="delU('${e(u.id)}')">Remove</button>`:""}</div>`).join("")}</div>`;
+ else b=`<div class="card"><h2>Activity logs</h2>${D.logs.length?D.logs.map(l=>`<div class="log"><b>${e(tm(l))}</b><span>${e(l.x)}</span></div>`).join(""):'<p class="mut">No activity yet. Teachers\' actions will show up here.</p>'}</div>`;
+ return `<h2 style="margin-top:8px">Administration Center</h2>`+tabs([["users","Users"],["logs","Logs"]])+b}
+function addU(){act(async()=>{await api("/users",{method:"POST",body:{name:nn.value,role:nr.value,user:nu.value,pass:np.value}});await loadAll();R();toast("Account created")})}
+function delU(id){if(!confirm("Remove this user?"))return;act(async()=>{await api("/users/"+id,{method:"DELETE"});await loadAll();R()})}
+
+function teacherV(){let b="";const st=D.students;
+ if(tab=="att"){const pc=st.filter(s=>D.att[s.id]!==false).length;
+  b=`<div class="card"><div class="row" style="border:0;padding:0"><h2>Mark daily attendance</h2><span class="mut">Present ${pc}/${st.length}</span></div>${st.map(s=>`<div class="row"><span>${e(s.name)}</span><button class="sm pa ${D.att[s.id]===false?"a":"p"}" onclick="tg('${e(s.id)}')">${D.att[s.id]===false?"A":"P"}</button></div>`).join("")||'<p class="mut">No students yet. Ask the admin to add some.</p>'}<button class="dark" onclick="saveAtt()">Save attendance</button></div>`}
+ if(tab=="marks")b=`<div class="card"><h2>Publish marks</h2><select id="ms">${st.map(s=>`<option value="${e(s.id)}">${e(s.name)}</option>`).join("")}</select><input id="mj" placeholder="Subject (e.g. Maths)"><input id="mx" placeholder="Exam (e.g. Unit Test 1)"><div style="display:flex;gap:8px"><input id="mo" type="number" placeholder="Score"><input id="mm" type="number" placeholder="Out of" value="100"></div><button onclick="addM()">Publish</button></div><div class="card"><h3>Recent marks</h3>${D.marks.slice(0,8).map(m=>`<div class="row"><span>${e(m.sname)} · ${e(m.sub)}</span><b>${m.sc}/${m.mx}</b></div>`).join("")||'<p class="mut">Nothing published yet.</p>'}</div>`;
+ if(tab=="notes")b=`<div class="card"><h2>Share notes</h2><input id="nt" placeholder="Title (e.g. Chapter 5 Algebra)"><input id="ns" placeholder="Subject"><textarea id="nb" rows="3" placeholder="Notes text or a link (optional)"></textarea><input id="nf" type="file" accept=".pdf,image/*,.doc,.docx"><button onclick="addN()">Upload notes</button></div><div class="card"><h3>Shared so far</h3>${D.notes.map(n=>`<div class="row"><span>${e(n.title)} <span class="mut">${e(n.sub)}</span></span></div>`).join("")||'<p class="mut">No notes yet.</p>'}</div>`;
+ if(tab=="tt")b=ttV(true);
+ if(tab=="chat")b=chatV();
+ return `<h2 style="margin-top:8px">Faculty Dashboard</h2><p class="mut">Welcome back, ${e(me.name)} 👋</p>`+tabs([["att","Attendance"],["marks","Marks"],["notes","Notes"],["tt","Timetable"],["chat","Chat"]])+b}
+function tg(id){D.att[id]=D.att[id]===false?true:false;R()}
+function saveAtt(){act(async()=>{const rec={};D.students.forEach(s=>rec[s.id]=D.att[s.id]!==false);await api("/attendance",{method:"POST",body:{date:today(),records:rec}});toast("Attendance saved")})}
+function addM(){act(async()=>{await api("/marks",{method:"POST",body:{sid:ms.value,sub:mj.value,ex:mx.value,sc:mo.value,mx:mm.value}});await loadAll();R();toast("Marks published")})}
+function addN(){act(async()=>{const f=new FormData();f.append("title",nt.value);f.append("sub",ns.value);f.append("body",nb.value);if(nf.files[0])f.append("file",nf.files[0]);await api("/notes",{method:"POST",body:f});await loadAll();R();toast("Notes uploaded")})}
+function ttV(ed){return `<div class="card"><h2>${ed?"Update ":""}Timetable</h2><div class="scroll"><div class="tt"><b></b>${DAYS.map(d=>`<b>${d}</b>`).join("")}${SLOTS.map(s=>`<b style="align-self:center">${s}</b>`+DAYS.map(d=>{const v=(D.tt[d]||{})[s]||"";return ed?`<input value="${e(v)}" onchange="setT('${d}','${s}',this.value)" aria-label="${d} ${s}">`:`<div style="border:2px solid var(--ink);border-radius:7px;padding:6px 2px;background:${v?"var(--pur)":"transparent"};color:${v?"#1b1033":"inherit"}">${e(v)||"·"}</div>`}).join("")).join("")}</div></div></div>`}
+function setT(d,s,v){(D.tt[d]=D.tt[d]||{})[s]=v;act(()=>api("/timetable",{method:"PUT",body:{grid:D.tt}}))}
+
+function chatMsgs(){return D.chat.map(m=>`<div class="msg ${m.uid==me.id?"me":""}"><div style="opacity:.7;font-size:12px">${e(m.name)}</div>${e(m.text)}</div>`).join("")||'<p class="mut">No messages yet. Say hello.</p>'}
+function chatV(){return `<div class="card"><h2>Class chat</h2><div style="max-height:320px;overflow:auto" id="cl">${chatMsgs()}</div><div style="display:flex;gap:8px;margin-top:8px"><input id="cm" placeholder="Type a message" style="margin:0" onkeydown="if(event.key=='Enter')send()"><button onclick="send()">Send</button></div></div>`}
+function paintChat(){const c=document.getElementById("cl");if(c){c.innerHTML=chatMsgs();c.scrollTop=1e6}}
+function send(){const t=cm.value.trim();if(!t||!sock)return;sock.emit("chat",t);cm.value=""}
+
+function studentV(){let b="";
+ if(tab=="home")b=`<div class="card"><h2>Welcome, ${e(me.name)}</h2><p>Attendance: <b>${D.attPct==null?"No data yet":D.attPct+"%"}</b></p></div><div class="card"><h3>Latest updates</h3>${D.updates.map(l=>`<div class="log"><b>${e(tm(l))}</b><span>${e(l.x)}</span></div>`).join("")||'<p class="mut">No updates yet.</p>'}</div>`;
+ if(tab=="marks")b=`<div class="card"><h2>My marks</h2>${D.marks.map(m=>`<div class="row"><span>${e(m.sub)} <span class="mut">${e(m.ex)}</span></span><b>${m.sc}/${m.mx}</b></div>`).join("")||'<p class="mut">No marks published yet.</p>'}</div>`;
+ if(tab=="notes")b=D.notes.map(n=>`<div class="card"><h3>${e(n.title)}</h3><span class="tag" style="background:var(--blu)">${e(n.sub||"General")}</span><p style="white-space:pre-wrap">${linkify(n.body)}</p>${n.file?`<a href="/uploads/${encodeURIComponent(n.file)}" target="_blank" rel="noopener">Open file</a>`:""}</div>`).join("")||'<div class="card"><p class="mut">No notes shared yet.</p></div>';
+ if(tab=="tt")b=ttV(false);
+ if(tab=="chat")b=chatV();
+ return `<h2 style="margin-top:8px">Student Portal</h2>`+tabs([["home","Home"],["marks","Marks"],["notes","Notes"],["tt","Timetable"],["chat","Chat"]])+b}
+function linkify(t){return e(t).replace(/(https:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}
+boot();
+</script>
+</body>
+</html>
